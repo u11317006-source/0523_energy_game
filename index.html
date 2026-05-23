@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>航向臺灣：能源保衛戰</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #1a1a2e;
+            color: #fff;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            touch-action: none;
+            transition: background-color 0.3s;
+        }
+        
+        /* 遊戲核心主容器 */
+        #main-container {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            display: flex;
+            flex-direction: column;
+            width: 1000px;
+            height: 640px;
+            border: 4px solid #e94560;
+            box-shadow: 0 0 20px rgba(233, 69, 96, 0.5);
+            border-radius: 8px;
+            overflow: hidden;
+            background-color: #0f3460;
+            transform-origin: center center;
+            transition: border 0.3s, border-radius 0.3s, box-shadow 0.3s;
+        }
+
+        #news-ticker {
+            width: 100%;
+            height: 40px;
+            line-height: 40px;
+            background-color: #e94560;
+            color: #fff;
+            font-size: 18px;
+            font-weight: bold;
+            white-space: nowrap;
+            overflow: hidden;
+            box-sizing: border-box;
+            border-bottom: 2px solid #fff;
+        }
+        #ticker-text {
+            display: inline-block;
+            padding-left: 100%;
+            animation: ticker 25s linear infinite;
+        }
+        @keyframes ticker {
+            0% { transform: translate3d(0, 0, 0); }
+            100% { transform: translate3d(-100%, 0, 0); }
+        }
+
+        #game-wrapper {
+            position: relative;
+            width: 1000px;
+            height: 600px;
+            display: flex;
+        }
+        canvas {
+            display: block;
+            width: 800px;
+            height: 600px;
+            background-color: #0f3460;
+        }
+        
+        #dashboard {
+            width: 200px;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.85);
+            padding: 20px 15px;
+            border-left: 2px solid #4a90e2;
+            box-sizing: border-box;
+            font-size: 16px;
+            font-weight: bold;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            z-index: 10;
+        }
+        .warning-text { color: #e94560; animation: blink 1s infinite; font-size: 20px;}
+        .safe-text { color: #00d2d3; font-size: 20px; }
+        @keyframes blink { 50% { opacity: 0.5; } }
+        
+        .health-bar-container {
+            width: 100%; height: 15px; background-color: #333;
+            border-radius: 5px; overflow: hidden; margin-top: 5px;
+        }
+        #health-bar-fill {
+            height: 100%; width: 100%; background-color: #00d2d3;
+            transition: width 0.3s, background-color 0.3s;
+        }
+
+        #countdown-overlay {
+            position: absolute; top: 0; left: 0; width: 800px; height: 100%;
+            background: rgba(0, 0, 0, 0.4); display: none;
+            justify-content: center; align-items: center; z-index: 45;
+            color: #f9ca24; font-size: 150px; font-weight: bold; text-shadow: 0 0 20px #e94560;
+        }
+
+        #dialog-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.85); display: none;
+            justify-content: center; align-items: center; z-index: 50;
+        }
+        #dialog-box {
+            background: #16213e; border: 2px solid #4a90e2; border-radius: 10px;
+            width: 80%; max-width: 600px; padding: 20px; box-shadow: 0 0 20px #4a90e2;
+        }
+        #speaker-info { display: flex; align-items: center; margin-bottom: 10px; border-bottom: 1px solid #555; padding-bottom: 10px; }
+        #speaker-icon { font-size: 40px; margin-right: 15px; }
+        #speaker-name { font-size: 20px; font-weight: bold; color: #4a90e2; }
+        #dialog-text { font-size: 17px; line-height: 1.5; margin-bottom: 20px; }
+        .btn-container { display: flex; flex-direction: column; gap: 10px; }
+        
+        /* 一般選項按鈕 */
+        .dialog-btn {
+            background: #0f3460; color: #fff; border: 1px solid #e94560; padding: 10px;
+            border-radius: 6px; cursor: pointer; font-size: 16px; transition: 0.3s; text-align: left;
+        }
+        .dialog-btn:hover { background: #e94560; font-weight: bold; }
+        
+        /* 資源不足時的反灰按鈕 (防呆鎖死狀態) */
+        .dialog-btn:disabled {
+            background: #2a2a35 !important; 
+            color: #777 !important; 
+            border-color: #444 !important; 
+            cursor: not-allowed; 
+            font-weight: normal;
+        }
+
+        /* 裝置選擇畫面 */
+        #device-screen {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: #1a1a2e; z-index: 200; display: flex; flex-direction: column;
+            justify-content: center; align-items: center; text-align: center; padding: 20px;
+        }
+        .device-btn {
+            padding: 15px 30px; font-size: 24px; background: #0f3460; color: white; border: 2px solid #4a90e2;
+            border-radius: 12px; cursor: pointer; font-weight: bold; margin: 10px; width: 400px; transition: 0.3s;
+        }
+        .device-btn:hover { background: #4a90e2; box-shadow: 0 0 15px #4a90e2; }
+
+        /* 開始畫面 */
+        #start-screen {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: #1a1a2e; z-index: 100; display: none; 
+            flex-direction: column; justify-content: center; align-items: center; text-align: center; box-sizing: border-box; padding: 20px;
+            transition: background-color 0.3s;
+        }
+        #start-screen h1 { color: #e94560; font-size: 32px; margin-bottom: 10px;}
+        
+        .rule-container {
+            text-align: left; background: rgba(255,255,255,0.1); padding: 20px; 
+            border-radius: 12px; border: 1px solid #4a90e2; width: 85%; max-width: 750px;
+            display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px;
+        }
+        .rule-item { margin-bottom: 12px; line-height: 1.4; }
+        .rule-item strong { color: #f9ca24; font-size: 18px; }
+        .visual-hint { background: rgba(0,0,0,0.3); padding: 10px; border-radius: 8px; border: 1px dashed #555; }
+        .visual-hint div { margin-bottom: 8px; display: flex; align-items: center; gap: 10px; font-size: 17px;}
+        .emoji-big { font-size: 30px; }
+
+        .gender-options { display: flex; gap: 20px; margin-bottom: 20px; justify-content: center; }
+        .gender-btn {
+            font-size: 20px; background: rgba(0,0,0,0.5); border: 2px solid #555; border-radius: 10px;
+            padding: 12px 25px; cursor: pointer; transition: 0.3s; color: #fff; font-weight: bold; display: flex; align-items: center; gap: 10px;
+        }
+        .gender-btn.selected { border-color: #00d2d3; background: rgba(0, 210, 211, 0.2); box-shadow: 0 0 15px #00d2d3; }
+
+        #start-btn {
+            padding: 15px 50px; font-size: 22px; background: #e94560; color: white; border: none; border-radius: 8px;
+            cursor: pointer; font-weight: bold; box-shadow: 0 4px 10px rgba(233, 69, 96, 0.5);
+        }
+        
+        .control-hint {
+            color: #00d2d3; font-weight: bold; margin-bottom: 15px; font-size: 18px;
+            background: rgba(0, 210, 211, 0.1); padding: 8px 20px; border-radius: 8px; border: 1px dashed #00d2d3;
+        }
+
+        /* 航段資訊閃爍效果 */
+        #stage-info {
+            position: absolute; top: 20px; left: 20px; font-size: 28px; color: #00ffff; font-weight: bold;
+            text-shadow: 0 0 12px rgba(0, 255, 255, 0.8), 2px 2px 4px rgba(0,0,0,0.8);
+            animation: stageBlink 1.5s infinite; z-index: 30; pointer-events: none;
+        }
+        @keyframes stageBlink { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+        #custom-alert-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.9); display: none;
+            justify-content: center; align-items: center; z-index: 250;
+        }
+        #custom-alert-box {
+            background: #1a1a2e; border: 3px solid #00ffff; border-radius: 15px;
+            width: 85%; max-width: 650px; padding: 30px; box-shadow: 0 0 30px rgba(0, 255, 255, 0.4); text-align: center;
+        }
+        #custom-alert-title { font-size: 30px; font-weight: bold; color: #f9ca24; margin-bottom: 20px; border-bottom: 2px solid #555; padding-bottom: 10px; }
+        #custom-alert-message { font-size: 22px; line-height: 1.6; color: #fff; margin-bottom: 30px; text-align: left; }
+        #custom-alert-btn { padding: 12px 50px; font-size: 22px; background: #00ffff; color: #1a1a2e; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; }
+
+        /* 手機/平板方向控制面板 - 預設位置，後續透過 JS 依裝置調整 */
+        #mobile-controls {
+            position: fixed; 
+            bottom: 25px; 
+            right: 25px;
+            display: none; 
+            grid-template-columns: 75px 75px 75px; 
+            grid-template-rows: 75px 75px 75px; 
+            gap: 10px; 
+            z-index: 999;
+        }
+        .d-btn {
+            background: rgba(255, 255, 255, 0.15); 
+            border: 2px solid #00ffff; 
+            border-radius: 16px;
+            color: #00ffff; 
+            font-size: 40px; 
+            display: flex; 
+            justify-content: center; 
+            align-items: center;
+            user-select: none; 
+            touch-action: none;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.5);
+        }
+        .d-btn:active, .d-btn.active { 
+            background: rgba(0, 255, 255, 0.5); 
+            box-shadow: 0 0 15px #00ffff;
+        }
+        #btn-up { grid-column: 2; grid-row: 1; }
+        #btn-left { grid-column: 1; grid-row: 2; }
+        #btn-down { grid-column: 2; grid-row: 2; }
+        #btn-right { grid-column: 3; grid-row: 2; }
+    </style>
+</head>
+<body>
+
+<audio id="bgm" src="bgm.mp3" loop preload="auto"></audio>
+
+<div id="main-container">
+    
+    <div id="device-screen">
+        <h1 style="color: #00ffff; font-size: 36px; margin-bottom: 30px; text-shadow: 0 0 15px #00ffff;">🚀 歡迎進入能源保衛戰：請選擇遊玩裝置</h1>
+        <button class="device-btn" onclick="selectDevice('desktop')">💻 使用電腦遊玩</button>
+        <button class="device-btn" onclick="selectDevice('mobile')">📱 使用手機遊玩</button>
+        <button class="device-btn" onclick="selectDevice('tablet')">📱 使用平板遊玩</button>
+    </div>
+
+    <div id="custom-alert-overlay">
+        <div id="custom-alert-box">
+            <div id="custom-alert-title"></div>
+            <div id="custom-alert-message"></div>
+            <button id="custom-alert-btn">確定</button>
+        </div>
+    </div>
+
+    <div id="news-ticker">
+        <span id="ticker-text">戰情快報：2026年5月，美伊衝突爆發，荷姆茲海峽面臨封鎖風險... ｜ 戰情快報：能源生命線受威脅，中油船隊緊急出發！</span>
+    </div>
+
+    <div id="game-wrapper">
+        <div id="start-screen">
+            <h1>🚢 能源守護者：跨海任務說明</h1>
+            
+            <div class="control-hint" id="ctrl-desc"></div>
+            
+            <div class="rule-container">
+                <div>
+                    <div class="rule-item"><strong>🚩 你的任務</strong><br>臺灣用的能源 96% 是進口的，你的任務是駕駛能源船，安全把資源送回臺灣！</div>
+                    <div class="rule-item"><strong>⏳ 能源天數</strong><br>撞到障礙物或答錯問題會扣天數。如果 90 天歸零，臺灣就會面臨停電危機！</div>
+                    <div class="rule-item"><strong>💡 知識挑戰</strong><br>航程中會有 8 題知識關卡，答對可以修理船體並增加天數喔。</div>
+                </div>
+                <div class="visual-hint">
+                    <div style="color:#00d2d3; font-weight:bold; margin-bottom:10px;">🔍 認明圖案：</div>
+                    <div><span class="emoji-big">🚢</span> 你的中油能源船</div>
+                    <div><span class="emoji-big">⛴️</span> 敵方巡邏船 (要閃開！)</div>
+                    <div><span class="emoji-big">📄</span> 能源情報 (盡量收集！)</div>
+                    <p style="font-size: 14px; color: #aaa; margin-top: 10px;">※ 情報可用來換取軍艦護航或修船。</p>
+                </div>
+            </div>
+
+            <div class="gender-options">
+                <div class="gender-btn" id="gender-M" onclick="selectGender('M')">👨‍✈️ 男船長</div>
+                <div class="gender-btn" id="gender-F" onclick="selectGender('F')">👩‍✈️ 女船長</div>
+            </div>
+
+            <button id="start-btn" onclick="startGame()">登船出發，保衛生命線！</button>
+        </div>
+
+        <canvas id="gameCanvas" width="800" height="600"></canvas>
+        
+
+        <div id="stage-info">📍 波斯灣</div>
+        <div id="countdown-overlay">3</div>
+
+        <div id="dashboard" style="display:none;">
+            <div>剩餘天數：<br><span id="daysLeft" class="safe-text">90</span> 天</div>
+            <div style="font-size: 12px; color:#aaa; margin-top: -5px;">(答題時天數仍會流逝)</div>
+            <div style="margin-top: 15px;">船體耐久：<span id="hull-text">100%</span></div>
+            <div class="health-bar-container"><div id="health-bar-fill"></div></div>
+            <div style="margin-top: 20px; color:#f9ca24;">收集情報：<br><span id="intel-count">0</span> 份</div>
+        </div>
+
+        <div id="dialog-overlay">
+            <div id="dialog-box">
+                <div id="speaker-info">
+                    <div id="speaker-icon">👩‍✈️</div>
+                    <div id="speaker-name">船長</div>
+                </div>
+                <div id="dialog-text"></div>
+                <div id="dialog-options" class="btn-container"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="mobile-controls">
+    <div class="d-btn" id="btn-up">⬆️</div>
+    <div class="d-btn" id="btn-left">⬅️</div>
+    <div class="d-btn" id="btn-down">⬇️</div>
+    <div class="d-btn" id="btn-right">➡️</div>
+</div>
+
+<script>
+    // --- 絕對置中 + 動態等比例縮放技術 ---
+    function resizeGame() {
+        const container = document.getElementById('main-container');
+        const scaleX = window.innerWidth / 1000;
+        const scaleY = window.innerHeight / 640;
+        let scale = Math.min(scaleX, scaleY);
+        container.style.transform = `translate(-50%, -50%) scale(${scale})`;
+    }
+    window.addEventListener('resize', resizeGame);
+    window.addEventListener('orientationchange', resizeGame);
+    resizeGame();
+
+    // --- BGM 智慧防干擾控制機制 ---
+    document.addEventListener('visibilitychange', () => {
+        const bgm = document.getElementById('bgm');
+        if (bgm) {
+            if (document.hidden) {
+                bgm.pause();
+            } else {
+                if (timerStarted && !isGameOver) {
+                    bgm.play().catch(e => console.log("BGM恢復失敗", e));
+                }
+            }
+        }
+    });
+    window.addEventListener('pagehide', () => {
+        const bgm = document.getElementById('bgm');
+        if (bgm) bgm.pause();
+    });
+
+    function openFullscreen() {
+        const elem = document.documentElement;
+        if (elem.requestFullscreen) {
+            elem.requestFullscreen().catch(()=>{});
+        } else if (elem.webkitRequestFullscreen) {
+            elem.webkitRequestFullscreen().catch(()=>{});
+        } else if (elem.msRequestFullscreen) {
+            elem.msRequestFullscreen().catch(()=>{});
+        }
+    }
+
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const daysLeftEl = document.getElementById('daysLeft');
+    const hullTextEl = document.getElementById('hull-text');
+    const healthBarFill = document.getElementById('health-bar-fill');
+    const stageInfoEl = document.getElementById('stage-info');
+    const intelCountEl = document.getElementById('intel-count');
+    
+    let gameLoop;
+    let daysInterval;
+    let countdownInt; 
+    let isPaused = true;
+    let timerStarted = false; 
+    let isGameOver = false; 
+    let selectedGender = ''; 
+    let isMobileMode = false; 
+    
+    let daysLeft = 90; 
+    let hullIntegrity = 100;
+    let intelCollected = 0;
+    let distanceTraveled = 0;
+    
+    let eventSpacing = 1200;
+    let nextEventDist = eventSpacing;
+    let questionIndex = 0; 
+    let selectedQuestions = []; 
+    let gameStage = 0; 
+    
+    const player = { x: 375, y: 500, width: 50, height: 80, speed: 5, icon: '🚢' };
+    let obstacles = [];
+    let items = [];
+    
+    const keys = { w: false, a: false, s: false, d: false, W: false, A: false, S: false, D: false };
+    window.addEventListener('keydown', e => { if (keys.hasOwnProperty(e.key)) keys[e.key] = true; });
+    window.addEventListener('keyup', e => { if (keys.hasOwnProperty(e.key)) keys[e.key] = false; });
+
+    let charCaptain = { name: "船長 (CPC Guardian)", icon: "👩‍✈️", color: "#4a90e2" };
+    const charSprite = { name: "石油小精靈", icon: "💧", color: "#00d2d3" };
+    const charSystem = { name: "中油航務調度總部", icon: "🏢", color: "#e94560" }; 
+
+    // (為節省版面，題庫陣列維持與先前一致，未更動)
+    const allQuestionsPool = [
+        { q: "台灣目前的能源供應，高度依賴進口。其比例大約是多少？", opts: [{t:"(A) 75%", c:false}, {t:"(B) 85%", c:false}, {t:"(C) 96%", c:true}], hint: "台灣幾乎沒有自產的化石燃料，我們的依賴度接近百分之百。", exp: "正確答案：(C) 96%。\n台灣本土產出的能源極少，高達 96% 以上的能源都需要仰賴進口。" },
+        { q: "台灣除了從中東買油，也會從美洲、西非等不同地方進口。這種「分散能源來源」的做法有什麼重要的戰略目的？", opts: [{t:"(A) 為了讓油輪的航線看起來比較多元漂亮", c:false}, {t:"(B) 增加能源供給的韌性，避免單一地區發生戰爭就導致台灣能源中斷", c:true}, {t:"(C) 因為中東地區的石油已經完全被開採光了", c:false}], hint: "「雞蛋不要放在同一個籃子裡」，多幾個來源對國家安全有什麼好處？", exp: "正確答案：(B) 增加能源供給的韌性...。\n分散來源能降低對單一地區的依賴，遇到區域衝突時，我們還有其他地方的能源可以應急。" },
+        { q: "液化天然氣（LNG）在運送時，必須維持在攝氏多少度，才能保持液態？", opts: [{t:"(A) -100°C", c:false}, {t:"(B) -162°C", c:true}, {t:"(C) -200°C", c:false}], hint: "天然氣要變成液體需要極度寒冷的環境來將氣體壓縮。", exp: "正確答案：(B) -162°C。\n天然氣需經過極低溫（-162°C）冷卻壓縮成液態，體積會縮小 600 倍以利長途運輸。" },
+        { q: "台灣目前運作中的第一座液化天然氣接收站（一接），位於何處？", opts: [{t:"(A) 高雄永安", c:true}, {t:"(B) 台中港", c:false}, {t:"(C) 桃園大林", c:false}], hint: "位於南部，名稱有「永遠平安」吉祥意涵的鄉鎮。", exp: "正確答案：(A) 高雄永安。\n永安接收站是台灣第一座液化天然氣接收站，對於全台供氣至關重要。" },
+        { q: "政府推動「增氣減煤」，除了環保考量，在國家安全戰略上，有何意義？", opts: [{t:"(A) 增加碳排放", c:false}, {t:"(B) 提升發電韌性與能源多元布局", c:true}, {t:"(C) 為了讓煤礦價格下降", c:false}], hint: "「雞蛋不要放在同一個籃子裡」，多一種能源來源對國家有什麼好處？", exp: "正確答案：(B) 提升發電韌性與能源多元布局。\n多元的能源配比能提升國家面對危機的韌性。" },
+        { q: "近期國際情勢緊張，有專家指出若亞洲重要航道受阻，台灣能源供應可能受到影響。上述所指最關鍵的航道是？", opts: [{t:"(A) 直布羅陀海峽", c:false}, {t:"(B) 馬六甲海峽", c:true}, {t:"(C) 英吉利海峽", c:false}], hint: "這個海峽位於馬來半島與蘇門答臘島之間，是連接印度洋與太平洋的捷徑。", exp: "正確答案：(B) 馬六甲海峽。\n它是全球最繁忙的航道之一，也是台灣能源運輸的必經咽喉。" },
+        { q: "發生區域衝突、導致主要航道封鎖時，油輪需繞道「龍目海峽」。這會帶來什麼影響？", opts: [{t:"(A) 節省燃料", c:false}, {t:"(B) 縮短航程天數", c:false}, {t:"(C) 增加運送天數，可能影響國內儲備水位", c:true}], hint: "繞道意味著走更遠的路。路程變長了對國內物資會有什麼壓力？", exp: "正確答案：(C) 增加運送天數，可能影響國內儲備水位。\n繞道會消耗更多時間與燃料，並讓國內的能源儲存面臨風險。" },
+        { q: "中油的液化天然氣船，主要運送的貨物，是用於下列哪項活動？", opts: [{t:"(A) 提煉汽油給汽車開", c:false}, {t:"(B) 主要用於火力發電，穩定國內供電", c:true}, {t:"(C) 製作塑膠袋的原料", c:false}], hint: "台灣目前的電力有很大一部分來自燃燒氣體發電。", exp: "正確答案：(B) 主要用於火力發電，穩定國內供電。\n台灣進口的天然氣絕大多數用於火力發電廠（如大潭電廠）。" },
+        { q: "在台灣能源系統中，台灣中油公司主要負責什麼？", opts: [{t:"(A) 石油與天然氣的供應與管理", c:true}, {t:"(B) 控制全球油價", c:false}, {t:"(C) 生產所有電力", c:false}], hint: "中油的全名是「台灣中油股份有限公司」，業務跟什麼最相關？", exp: "正確答案：(A) 石油與天然氣的供應與管理。\n台灣中油肩負國家油氣供應的重任，是維持國家能源生命線的關鍵。" },
+        { q: "台灣的能源供應鏈中，哪一個地點，負責接收海外原油並進行精煉？", opts: [{t:"(A) 高雄大林廠", c:true}, {t:"(B) 宜蘭地熱廠", c:false}, {t:"(C) 查德礦區", c:false}], hint: "原油需要大型煉油廠處理，台灣南部有一個非常重要的煉油廠。", exp: "正確答案：(A) 高雄大林廠。\n大林煉油廠是台灣目前最重要的原油進口與精煉重鎮。" },
+        { q: "油輪除了要應對戰爭封鎖，還可能遇到哪種自然災害？", opts: [{t:"(A) 地震", c:false}, {t:"(B) 強烈颱風導致航線偏移", c:true}, {t:"(C) 火山爆發", c:false}], hint: "台灣與周邊海域在夏天最常遇到什麼樣的劇烈天氣系統？", exp: "正確答案：(B) 強烈颱風導致航線偏移。\n颱風的強風巨浪會嚴重威脅航行安全，迫使油輪減速或繞道避風。" },
+        { q: "關於「荷姆茲海峽」的敘述，下列何者正確？", opts: [{t:"(A) 它是台灣進口中東 35% 原油必經的戰略出口", c:true}, {t:"(B) 它位於台灣海峽旁邊", c:false}, {t:"(C) 它只有在夏天才會開放通航", c:false}], hint: "回想一下台灣原油的主要來源地在哪裡？這海峽是進出該地區的唯一水路。", exp: "正確答案：(A) 它是台灣進口中東 35% 原油必經的戰略出口。\n荷姆茲海峽是進出波斯灣的唯一航道，掌握了全球石油運輸的命脈。" },
+        { q: "中油船隊載運著台灣的能源生命線，請問其中「原油輪」載回來的原油，和「液化天然氣船（LNG）」載回來的天然氣，在分工上有什麼主要的不同？", opts: [{t:"(A) 原油主要是發電用的，天然氣是做塑膠袋與衣服用的", c:false}, {t:"(B) 原油主要提煉成日常用品原料（如石油腦），天然氣則主要用於火力發電", c:true}, {t:"(C) 兩者載運的東西完全一樣，只是船的大小不同", c:false}], hint: "還記得「排汗衫」和「發電廠」分別需要什麼原料嗎？", exp: "正確答案：(B) 原油主要提煉成日常用品原料...天然氣則主要用於火力發電。\n原油精煉出的石油腦是塑膠、衣物的基礎；而天然氣則是相對乾淨的發電燃料。" },
+        { q: "為什麼台灣需要興建「三接」（第三座天然氣接收站）？", opts: [{t:"(A) 為了增加原油的儲存空間", c:false}, {t:"(B) 為了分散風險並確保北部供氣穩定", c:true}, {t:"(C) 為了作為海盜的臨時基地", c:false}], hint: "台灣北部是用電大戶，天然氣就近供應有什麼好處？", exp: "正確答案：(B) 為了分散風險並確保北部供氣穩定。\n三接位於桃園，主要供應北部用氣，就近供氣可降低長途管線輸送風險。" },
+        { q: "石油小精靈說：「沒有我，你的運動排汗衫就生產不出來。」這代表石油與什麼有關？", opts: [{t:"(A) 石化產鏈與生活用品的轉化", c:true}, {t:"(B) 運動衣的顏色染料", c:false}, {t:"(C) 洗衣服所需的清潔劑", c:false}], hint: "衣服的材質很多是人造化學材料（如聚酯纖維），它的源頭是從哪裡來的？", exp: "正確答案：(A) 石化產鏈與生活用品的轉化。\n原油精煉出的「石油腦」是石化工業的基礎，可製造塑膠、人造纖維（衣服）等。" },
+        { q: "若油輪在馬六甲海峽遇到海盜，這反映了能源安全的哪種脆弱性？", opts: [{t:"(A) 氣候脆弱性", c:false}, {t:"(B) 地緣政治與航道安全的風險", c:true}, {t:"(C) 科技研發的落後", c:false}], hint: "海盜是「人」或地區動盪造成的威脅。這屬於哪一種安全風險的範疇？", exp: "正確答案：(B) 地緣政治與航道安全的風險。\n高度依賴特定狹窄航道，一旦發生海盜或政治衝突，就會威脅能源供應。" },
+        { q: "能源生命線的規畫中，台灣主要的 LNG 接收站配置，「不包括」哪一個港口？", opts: [{t:"(A) 高雄永安", c:false}, {t:"(B) 台中", c:false}, {t:"(C) 花蓮", c:true}], hint: "LNG 接收站通常設置在台灣西部海岸，以配合主要的用電核心與西部天然氣管線。", exp: "正確答案：(C) 花蓮。\n目前台灣的接收站主要集中在西部（如永安、台中、觀塘），東部沒有大型 LNG 接收站。" },
+        { q: "戰時情境中，港口擁塞可能導致進口受阻。此時「港口調度」的能力，有何幫助？", opts: [{t:"(A) 增加油輪數量", c:false}, {t:"(B) 確保救命能源能依優先順序進入正確接收站", c:true}, {t:"(C) 提高原油品質", c:false}], hint: "在緊急情況下，港口容量有限，什麼東西最重要就得優先處理。", exp: "正確答案：(B) 確保救命能源能依優先順序進入正確接收站。\n戰時港口資源有限，精準調度能確保最關鍵的物資能優先卸貨。" },
+        { q: "【進口能源依存度】台灣用的能源有將近96%是從國外「坐船」來的，這代表？", opts: [{t:"(A) 台灣自產能源多", c:false}, {t:"(B) 我們高度依賴大船，船進不來電與油就會不夠", c:true}, {t:"(C) 船是來旅遊的", c:false}], hint: "如果我們用的東西幾乎都是別人送來的，當送貨員不來的時候我們會發生什麼事呢？", exp: "正確答案：(B) 我們高度依賴大船，船進不來電與油就會不夠。\n台灣有極高的能源依賴度，必須靠海運來維持民生與經濟的正常運作。" },
+        { q: "【石化產業與生活】哪一個是石油腦變出來的「生活魔法」，讓我們運動時穿得很舒服？", opts: [{t:"(A) 木頭桌子", c:false}, {t:"(B) 石油原料做成的「機能排汗衫」", c:true}, {t:"(C) 石頭藝術品", c:false}], hint: "想想看，哪一個選項是我們穿在身上，而且跟「人造化學材料」有關的物品？", exp: "正確答案：(B) 石油原料做成的「機能排汗衫」。\n石油腦是石化工業的基礎原料，可以製作成塑膠、人造纖維等。" },
+        { q: "【法定儲備天數】規定中油要準備好「90天能源安全儲備量」。這就像是：", opts: [{t:"(A) 在家裡存好緊急避難包的乾糧", c:true}, {t:"(B) 把石油倒進海裡存", c:false}, {t:"(C) 為了讓油桶漂亮", c:false}], hint: "「儲備」就是在危險或困難發生前，先把重要、救命的東西存起來備用。", exp: "正確答案：(A) 在家裡存好緊急避難包的乾糧。\n法定儲備量就像是國家的緊急避難包，確保在突發狀況下，台灣還能維持一段時間的正常運作。" },
+        { q: "【未來能源】下列哪一組是中油讓我們未來可以多利用的「乾淨能源超能力」？", opts: [{t:"(A) 燃煤發電", c:false}, {t:"(B) 氫能與地熱（利用乾淨氣體與地熱）", c:true}, {t:"(C) 燒森林裡的樹", c:false}], hint: "乾淨的能源不會製造很多黑煙或破壞大自然，要尋找來自地下或不會排碳的氣體。", exp: "正確答案：(B) 氫能與地熱（利用乾淨氣體與地熱）。\n中油正積極轉型，發展地熱、氫能等綠色能源，作為未來達成淨零排放的關鍵。" },
+        { q: "【液化天然氣接收站】蓋好「接收站」這座專用停車場，最重要的目的是什麼？", opts: [{t:"(A) 增加儲存空間，確保發電燃料不斷", c:true}, {t:"(B) 蓋彩虹橋", c:false}, {t:"(C) 讓船停得整齊", c:false}], hint: "天然氣送來之後需要有足夠又安全的地方來「卸貨」跟「存放」，這樣發電廠每天才有氣可以用。", exp: "正確答案：(A) 增加儲存空間，確保發電燃料不斷。\n天然氣接收站是儲存天然氣與穩定供應給發電廠的重要基礎設施。" },
+        { q: "在「2026年美伊衝突」導致能源可能短缺的情況下，身為民眾最適合的行動是？", opts: [{t:"(A) 不關心能源議題", c:false}, {t:"(B) 增加能源使用", c:false}, {t:"(C) 節約能源並支持替代能源", c:true}], hint: "遇到危機時，我們應該要盡量省下物資，並且找尋其他的代替方法。", exp: "正確答案：(C) 節約能源並支持替代能源。\n面對能源短缺，每個人都可以從節能做起，並支持本土替代能源發展。" },
+        { q: "在「2026年美伊衝突」中，因為荷姆茲海峽可能被封鎖，下列何者最可能發生？", opts: [{t:"(A) 石油變得更便宜", c:false}, {t:"(B) 全球油價上升", c:true}, {t:"(C) 能源供應更加穩定", c:false}], hint: "當重要的東西運不出來時，它的價格會怎麼變化？", exp: "正確答案：(B) 全球油價上升。\n荷姆茲海峽是全球最重要的石油出口通道，一旦封鎖，石油供應大減，必然導致油價飆升。" },
+        { q: "如果 2026 年能源短缺，為了節約資源，下列哪一個做法是「錯誤」的？", opts: [{t:"(A) 浪費電力，冷氣開整天", c:true}, {t:"(B) 減少使用冷氣", c:false}, {t:"(C) 自備環保餐具", c:false}], hint: "題目要選的是「不應該做」的行為喔！什麼行為會把珍貴的能源消耗光？", exp: "正確答案：(A) 浪費電力，冷氣開整天。\n面對能源短缺危機，我們應該盡可能節能減碳。冷氣是耗電量大的設備，開整天會嚴重浪費國家珍貴的發電資源。" }
+    ];
+
+    function selectDevice(deviceType) {
+        const mobileControls = document.getElementById('mobile-controls');
+        if (deviceType === 'desktop') {
+            isMobileMode = false;
+            document.getElementById('ctrl-desc').innerHTML = "🎮 操作方式：請使用鍵盤的 <span style='color:#f9ca24; font-weight:bold;'>W、A、S、D</span> 控制船隻移動";
+        } else {
+            isMobileMode = true;
+            let deviceName = deviceType === 'tablet' ? '平板' : '手機';
+            document.getElementById('ctrl-desc').innerHTML = `🎮 操作方式：請使用右下角的 <span style='color:#f9ca24; font-weight:bold;'>十字按鈕</span> 控制移動<br>📢 提示：建議將${deviceName}打橫遊玩效果最好喔！`;
+            
+            // 針對裝置進行面板位置微調 (手機版貼近下緣)
+            if (deviceType === 'tablet') {
+                mobileControls.style.bottom = '25px';
+                mobileControls.style.right = '25px';
+            } else if (deviceType === 'mobile') {
+                mobileControls.style.bottom = '8px';  // 大幅下移，貼近螢幕下邊緣
+                mobileControls.style.right = '8px';
+            }
+
+            // 【無邊框沉浸優化】
+            const container = document.getElementById('main-container');
+            container.style.border = 'none';
+            container.style.borderRadius = '0';
+            container.style.boxShadow = 'none';
+            container.style.backgroundColor = 'transparent';
+            document.body.style.backgroundColor = '#0f3460'; 
+            document.getElementById('start-screen').style.backgroundColor = '#0f3460'; 
+        }
+        document.getElementById('device-screen').style.display = 'none';
+        document.getElementById('start-screen').style.display = 'flex';
+        openFullscreen();
+    }
+
+    function bindDpad(btnId, keyChar) {
+        const btn = document.getElementById(btnId);
+        const press = (e) => { e.preventDefault(); keys[keyChar] = true; btn.classList.add('active'); };
+        const release = (e) => { e.preventDefault(); keys[keyChar] = false; btn.classList.remove('active'); };
+        btn.addEventListener('touchstart', press, {passive: false});
+        btn.addEventListener('touchend', release, {passive: false});
+        btn.addEventListener('mousedown', press);
+        btn.addEventListener('mouseup', release);
+        btn.addEventListener('mouseleave', release);
+    }
+    
+    bindDpad('btn-up', 'w');
+    bindDpad('btn-down', 's');
+    bindDpad('btn-left', 'a');
+    bindDpad('btn-right', 'd');
+
+    function selectGender(g) {
+        selectedGender = g;
+        document.getElementById('gender-M').classList.remove('selected');
+        document.getElementById('gender-F').classList.remove('selected');
+        document.getElementById('gender-' + g).classList.add('selected');
+    }
+
+    function updateDashboard() {
+        daysLeftEl.innerText = Math.max(0, daysLeft);
+        daysLeftEl.className = (daysLeft <= 30) ? "warning-text" : "safe-text";
+        hullTextEl.innerText = hullIntegrity + "%";
+        healthBarFill.style.width = hullIntegrity + "%";
+        if (hullIntegrity > 50) healthBarFill.style.backgroundColor = "#00d2d3";
+        else if (hullIntegrity > 20) healthBarFill.style.backgroundColor = "#f9ca24";
+        else healthBarFill.style.backgroundColor = "#e94560";
+        intelCountEl.innerText = intelCollected;
+    }
+
+    function startResumeCountdown() {
+        if (isGameOver) return; 
+        const countdownEl = document.getElementById('countdown-overlay');
+        countdownEl.style.display = 'flex';
+        let count = 3;
+        countdownEl.innerText = count;
+        clearInterval(countdownInt);
+        countdownInt = setInterval(() => {
+            count--;
+            if (count > 0) countdownEl.innerText = count;
+            else if (count === 0) countdownEl.innerText = "GO!";
+            else { clearInterval(countdownInt); countdownEl.style.display = 'none'; isPaused = false; }
+        }, 1000);
+    }
+
+    function showCustomAlert(title, message, callback) {
+        const overlay = document.getElementById('custom-alert-overlay');
+        document.getElementById('custom-alert-title').innerHTML = title;
+        document.getElementById('custom-alert-message').innerHTML = message.replace(/\n/g, '<br>');
+        const btn = document.getElementById('custom-alert-btn');
+        btn.onclick = () => { overlay.style.display = 'none'; if (callback) callback(); };
+        overlay.style.display = 'flex';
+    }
+
+    function showDialog(character, text, options) {
+        isPaused = true;
+        document.getElementById('dialog-overlay').style.display = 'flex';
+        document.getElementById('speaker-icon').innerText = character.icon;
+        document.getElementById('speaker-name').innerText = character.name;
+        document.getElementById('speaker-name').style.color = character.color;
+        document.getElementById('dialog-text').innerHTML = text;
+        
+        const optionsContainer = document.getElementById('dialog-options');
+        optionsContainer.innerHTML = ''; 
+        
+        options.forEach(opt => {
+            const btn = document.createElement('button');
+            btn.className = opt.isIntel ? 'dialog-btn intel-btn' : 'dialog-btn';
+            
+            // 判斷按鈕文字，如果是已解鎖狀態 (cost 為 0) 就顯示不同文字
+            if (opt.isIntel && opt.cost === 0 && opt.keepDialogOpen) {
+                btn.innerHTML = "✅ 再次查看提示 (已解鎖)";
+            } else {
+                btn.innerHTML = opt.text;
+            }
+            
+            // 判斷條件：如果情報不足，設定 disabled
+            if (opt.disabledCondition && opt.disabledCondition(opt)) {
+                btn.disabled = true;
+                if(opt.isIntel) btn.innerHTML = `🔒 ${opt.text} (情報不足)`;
+            } else {
+                btn.onclick = () => {
+                    // 【情報扣除與解鎖機制】
+                    if(opt.isIntel && opt.cost > 0) {
+                        if (intelCollected < opt.cost) return; // 阻擋異常連點
+                        intelCollected -= opt.cost;
+                        opt.cost = 0; // 關鍵：將 cost 歸零，標記此對話選項已「買斷/解鎖」
+                        updateDashboard(); 
+                    }
+                    
+                    // 如果這個按鈕點擊後不會關閉視窗 (如獲取提示)
+                    if (opt.keepDialogOpen) {
+                        // 不再鎖死按鈕，而是更改文字讓玩家知道已解鎖可重複看
+                        btn.innerHTML = "✅ 再次查看提示 (已解鎖)";
+                    } else {
+                        document.getElementById('dialog-overlay').style.display = 'none';
+                    }
+                    
+                    let resumeCb = () => { updateDashboard(); if(!opt.keepPaused && !isGameOver) startResumeCountdown(); };
+                    if (opt.action.length > 0) opt.action(resumeCb);
+                    else { opt.action(); resumeCb(); }
+                };
+            }
+            optionsContainer.appendChild(btn);
+        });
+    }
+
+    function startTimer() {
+        if (timerStarted) return;
+        timerStarted = true;
+        daysInterval = setInterval(() => {
+            if(!isPaused && daysLeft > 0) {
+                daysLeft--;
+                updateDashboard();
+                if(daysLeft <= 0) gameOver(false, "能源儲備耗盡！國家陷入癱瘓。");
+            }
+        }, 3000); 
+    }
+
+    function startGame() {
+        if (!selectedGender) {
+            showCustomAlert("提示", "請先選擇船長性別喔！");
+            return;
+        }
+        charCaptain.icon = selectedGender === 'M' ? '👨‍✈️' : '👩‍✈️';
+        selectedQuestions = allQuestionsPool.sort(() => 0.5 - Math.random()).slice(0, 8);
+        document.getElementById('start-screen').style.display = 'none';
+        document.getElementById('dashboard').style.display = 'flex'; 
+        
+        // 只有行動模式時才顯示獨立的 D-pad
+        if (isMobileMode) document.getElementById('mobile-controls').style.display = 'grid';
+        
+        let bgm = document.getElementById('bgm');
+        if (bgm) { bgm.volume = 0.5; bgm.play().catch(e => console.log("背景音樂播放失敗", e)); }
+        showDialog(charCaptain, "任務開始！閃避障礙並收集稀有的情報📄，它們是逆轉戰局的關鍵。<br>沿途中你將面臨 8 項隨機的能源知識挑戰，做好準備！", [
+            { text: "全速前進！", action: () => { startTimer(); requestAnimationFrame(update); } }
+        ]);
+    }
+
+    function spawnEntities() {
+        if (Math.random() < 0.035) obstacles.push({ x: Math.random() * (canvas.width - 40), y: -50, width: 40, height: 40, speed: Math.random() * 2 + 2, icon: '⛴️' });
+        if (Math.random() < 0.008) items.push({ x: Math.random() * (canvas.width - 30), y: -30, width: 30, height: 30, speed: 2.5, icon: '📄' });
+    }
+
+    function checkCollision(rect1, rect2) {
+        return (rect1.x < rect2.x + rect2.width && rect1.x + rect1.width > rect2.x &&
+                rect1.y < rect2.y + rect2.height && rect1.y + rect1.height > rect2.y);
+    }
+
+    function checkEvents() {
+        if (distanceTraveled === 1200) stageInfoEl.innerText = "📍 阿拉伯海";
+        if (distanceTraveled === 3600) stageInfoEl.innerText = "📍 印度洋航線";
+        if (distanceTraveled === 6000) stageInfoEl.innerText = "📍 馬六甲海峽";
+        if (distanceTraveled === 8400) stageInfoEl.innerText = "📍 南中國海";
+        if (distanceTraveled === 12000) stageInfoEl.innerText = "📍 臺灣海峽";
+
+        if (distanceTraveled === nextEventDist) {
+            if (questionIndex === 3 && gameStage === 0) { triggerPirateEvent(); gameStage = 1; nextEventDist += eventSpacing; return; }
+            else if (questionIndex === 8 && gameStage === 1) { triggerRepairEvent(); gameStage = 2; nextEventDist += eventSpacing; return; }
+            else if (questionIndex === 8 && gameStage === 2) { triggerFinalEvent(); return; }
+            if (questionIndex < 8) { triggerQuestionEvent(selectedQuestions[questionIndex]); questionIndex++; nextEventDist += eventSpacing; }
+        }
+    }
+
+    function triggerQuestionEvent(qObj) {
+        let options = qObj.opts.map(opt => ({
+            text: opt.t,
+            action: (resume) => {
+                if (opt.c) {
+                    daysLeft = Math.min(90, daysLeft + 5);
+                    hullIntegrity = Math.min(100, hullIntegrity + 10);
+                    showCustomAlert("✅ 答對了！", `導航順利，天數 +5，修復船體 10%。<br><br>【解說】<br>${qObj.exp}`, resume);
+                } else {
+                    daysLeft -= 5; hullIntegrity -= 10;
+                    showCustomAlert("❌ 答錯了！", `航線偏離，天數 -5，船體 -10%。<br><br>【解說】<br>${qObj.exp}`, () => {
+                        if (hullIntegrity <= 0) gameOver(false, "船體受損過於嚴重，船隻沉沒！");
+                        else if (daysLeft <= 0) gameOver(false, "能源儲備耗盡！國家陷入癱瘓。");
+                        else resume();
+                    });
+                }
+            }
+        }));
+        
+        // 傳遞 opt 參數進去以支援動態 cost 判定
+        options.push({ text: "🔍 消耗 1 份情報獲取判斷提示", isIntel: true, cost: 1, keepDialogOpen: true, keepPaused: true, disabledCondition: (opt) => intelCollected < opt.cost, action: (resume) => { showCustomAlert("✨ 總部戰略提示", qObj.hint, resume); } });
+        showDialog(charSprite, `【知識大挑戰】 (進度：${questionIndex + 1}/8)<br><br>${qObj.q}`, options);
+    }
+
+    function triggerPirateEvent() {
+        showDialog(charCaptain, `【危機：海盜伏擊】<br>前方馬六甲海峽出現海盜！你目前擁有 <strong style="color:#f9ca24">${intelCollected} 份情報</strong>。`, [
+            { text: "硬闖最短航線 (遭攻擊，船體耐久 -30%)", action: (resume) => { hullIntegrity -= 30; if(hullIntegrity<=0) gameOver(false, "硬闖失敗，船隻遭擊沉！"); else resume(); } },
+            { text: "安全繞道龍目海峽 (多花費 15 天航程)", action: (resume) => { daysLeft -= 15; if (daysLeft <= 0) gameOver(false, "時間耗盡，能源短缺！"); else resume(); } },
+            { text: "✨ 消耗 3 份情報呼叫軍艦護航", isIntel: true, cost: 3, disabledCondition: (opt) => intelCollected < opt.cost, action: (resume) => { showCustomAlert("支援抵達", "友軍掩護我們安全通過！", resume); } }
+        ]);
+    }
+
+    function triggerRepairEvent() {
+        showDialog(charSystem, "【最後整備區】<br>即將駛入臺灣海峽。是否需要進行大修？", [
+            { text: "繼續前進 (不消耗資源)", action: () => {} },
+            { text: "🛠️ 消耗 2 份情報進行大修", isIntel: true, cost: 2, disabledCondition: (opt) => intelCollected < opt.cost, action: (resume) => { hullIntegrity = 100; showCustomAlert("維修完成", "船體已完全修復！", resume); } }
+        ]);
+    }
+
+    function triggerFinalEvent() {
+        let qObj = {
+            q: "看到臺灣了！我們載運的發電用 LNG（液化天然氣）必須維持在 -162°C，請問應該駛入哪個接收站才能順利卸貨？",
+            opts: [{ t: "(A) 基隆港 (一般商港)", c: false }, { t: "(B) 高雄永安或臺中液化天然氣接收站", c: true }],
+            hint: "天然氣需要專門的低溫儲備槽與氣化設備哦！",
+            exp: "天然氣接收站（如高雄永安、臺中）具備專業的極低溫設備，才能安全卸貨維護電力。"
+        };
+        let options = qObj.opts.map(opt => ({
+            text: opt.t,
+            action: (resume) => {
+                if (opt.c) showCustomAlert("✅ 答對了！", `順利駛入正確接收站卸貨。<br><br>${qObj.exp}`, () => { gameOver(true); resume(); });
+                else showCustomAlert("❌ 答錯了！", `錯誤港口無法卸貨！損耗天數與耐久 (天數 -5，船體 -10%)。<br><br>${qObj.exp}`, () => {
+                    if (hullIntegrity <= 0 || daysLeft <= 0) gameOver(false, "任務失敗！");
+                    else { gameOver(true); } resume();
+                });
+            }
+        }));
+        options.push({ text: "🔍 消耗 1 份情報獲取提示", isIntel: true, cost: 1, keepDialogOpen: true, keepPaused: true, disabledCondition: (opt) => intelCollected < opt.cost, action: (resume) => { showCustomAlert("✨ 總部提示", qObj.hint, resume); } });
+        showDialog(charSprite, qObj.q, options);
+    }
+
+    function update() {
+        if (!isPaused) {
+            ctx.fillStyle = '#0f3460';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+            ctx.beginPath();
+            for(let i=0; i<10; i++) { ctx.moveTo(0, (distanceTraveled % 60) + i*60); ctx.lineTo(800, (distanceTraveled % 60) + i*60); }
+            ctx.stroke();
+
+            if ((keys.w || keys.W) && player.y > 0) player.y -= player.speed;
+            if ((keys.s || keys.S) && player.y < canvas.height - player.height) player.y += player.speed;
+            if ((keys.a || keys.A) && player.x > 0) player.x -= player.speed;
+            if ((keys.d || keys.D) && player.x < canvas.width - player.width) player.x += player.speed;
+
+            distanceTraveled += 2; spawnEntities();
+
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                let obs = obstacles[i]; obs.y += obs.speed;
+                ctx.font = "30px Arial"; ctx.fillText(obs.icon, obs.x, obs.y + obs.height);
+                if (checkCollision(player, obs)) {
+                    hullIntegrity -= 20; updateDashboard(); obstacles.splice(i, 1);
+                    canvas.style.boxShadow = "0 0 50px red";
+                    setTimeout(() => canvas.style.boxShadow = "none", 200); 
+                    if (hullIntegrity <= 0) { gameOver(false, "船體受損嚴重，船隻沉沒！"); return; }
+                } else if (obs.y > canvas.height) obstacles.splice(i, 1);
+            }
+
+            for (let i = items.length - 1; i >= 0; i--) {
+                let item = items[i]; item.y += item.speed;
+                ctx.font = "25px Arial"; ctx.fillText(item.icon, item.x, item.y + item.height);
+                if (checkCollision(player, item)) { intelCollected++; updateDashboard(); items.splice(i, 1); }
+                else if (item.y > canvas.height) items.splice(i, 1);
+            }
+            
+            ctx.font = "50px Arial"; ctx.fillText(player.icon, player.x, player.y + player.height);
+            checkEvents();
+        }
+        if(daysLeft > 0 && hullIntegrity > 0) gameLoop = requestAnimationFrame(update);
+    }
+
+    function gameOver(isWin, customMsg = "") {
+        isGameOver = true; clearInterval(daysInterval); isPaused = true;
+        let displayDays = Math.max(0, daysLeft);
+        let msg = isWin 
+            ? `【任務成功！】<br><br>你成功保住了能源，化解危機！<br>剩餘能源：<span style="color:#00d2d3">${displayDays}</span> 天<br>最終船體：<span style="color:#00d2d3">${hullIntegrity}%</span>` 
+            : `【任務失敗】<br><br><span style="color:#e94560">${customMsg}</span><br>物資短缺，臺灣面臨能源危機。`;
+        msg += `<br><br><span style="color: #00ffff; font-size: 16px;">💡 提示：可以按鍵盤「F11」退出全螢幕。</span>`;
+        showDialog(charSystem, msg, [{ text: "重新進行挑戰", action: () => location.reload() }]);
+    }
+</script>
+</body>
+</html>
